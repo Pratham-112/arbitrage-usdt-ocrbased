@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>USDT/INR Arb — Paper Trader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #0b0b0e;
+  --s1:       #131318;
+  --s2:       #1b1b22;
+  --s3:       #222229;
+  --border:   rgba(255,255,255,0.07);
+  --border2:  rgba(255,255,255,0.12);
+  --text:     #dddbd2;
+  --muted:    #6b6967;
+  --hint:     #3a3a40;
+  --green:    #1fc98a;
+  --green-bg: rgba(31,201,138,0.08);
+  --green-br: rgba(31,201,138,0.25);
+  --amber:    #f0a030;
+  --amber-bg: rgba(240,160,48,0.08);
+  --amber-br: rgba(240,160,48,0.25);
+  --red:      #e85555;
+  --red-bg:   rgba(232,85,85,0.08);
+  --red-br:   rgba(232,85,85,0.25);
+  --blue:     #4da3f0;
+  --blue-bg:  rgba(77,163,240,0.08);
+  --blue-br:  rgba(77,163,240,0.25);
+  --purple:   #a78bfa;
+  --mono: 'IBM Plex Mono', monospace;
+  --sans: 'IBM Plex Sans', sans-serif;
+  --r: 8px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; min-height: 100vh; }
+
+/* ── Layout ── */
+.shell { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.topbar { display: flex; align-items: center; justify-content: space-between; padding: 0 20px; height: 46px; border-bottom: 1px solid var(--border); flex-shrink: 0; background: var(--s1); }
+.topbar-left { display: flex; align-items: center; gap: 16px; }
+.logo { font-family: var(--mono); font-weight: 600; font-size: 13px; color: var(--text); letter-spacing: 0.04em; }
+.logo span { color: var(--green); }
+.badge { font-family: var(--mono); font-size: 10px; font-weight: 500; padding: 2px 8px; border-radius: 20px; border: 1px solid; }
+.badge.live  { color: var(--green); border-color: var(--green-br); background: var(--green-bg); }
+.badge.conn  { color: var(--amber); border-color: var(--amber-br); background: var(--amber-bg); }
+.badge.err   { color: var(--red);   border-color: var(--red-br);   background: var(--red-bg); }
+.topbar-right { display: flex; align-items: center; gap: 14px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+#refresh-timer { color: var(--text); }
+.btn-sm { font-family: var(--mono); font-size: 11px; padding: 4px 10px; border-radius: 5px; border: 1px solid var(--border2); background: var(--s2); color: var(--text); cursor: pointer; transition: background 0.15s; }
+.btn-sm:hover { background: var(--s3); }
+.btn-sm.active { border-color: var(--green-br); color: var(--green); background: var(--green-bg); }
+
+/* ── Price row ── */
+.price-row { display: grid; grid-template-columns: 1fr 1fr 1fr 1.2fr; gap: 1px; background: var(--border); flex-shrink: 0; }
+.price-cell { background: var(--s1); padding: 16px 20px; }
+.pc-label { font-family: var(--mono); font-size: 10px; font-weight: 500; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+.pc-value { font-family: var(--mono); font-size: 28px; font-weight: 600; color: var(--text); line-height: 1; }
+.pc-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 5px; }
+.pc-value.green { color: var(--green); }
+.pc-value.amber { color: var(--amber); }
+.pc-value.red   { color: var(--red); }
+
+/* Signal cell */
+.signal-cell { background: var(--s1); padding: 14px 20px; display: flex; flex-direction: column; justify-content: center; position: relative; overflow: hidden; transition: background 0.3s; }
+.signal-cell.go   { background: var(--green-bg); border-left: 3px solid var(--green); }
+.signal-cell.wait { background: var(--amber-bg); border-left: 3px solid var(--amber); }
+.signal-cell.no   { background: var(--s1); border-left: 3px solid var(--hint); }
+.signal-word { font-family: var(--mono); font-size: 22px; font-weight: 600; letter-spacing: 0.04em; }
+.signal-cell.go   .signal-word { color: var(--green); }
+.signal-cell.wait .signal-word { color: var(--amber); }
+.signal-cell.no   .signal-word { color: var(--muted); }
+.signal-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+/* IB mode tabs */
+.ib-modes { display: flex; gap: 4px; margin-top: 8px; }
+.ib-mode-tab { font-family: var(--mono); font-size: 10px; padding: 3px 9px; border-radius: 4px; border: 1px solid var(--border); background: none; color: var(--muted); cursor: pointer; transition: all 0.15s; }
+.ib-mode-tab:hover { color: var(--text); border-color: var(--border2); }
+.ib-mode-tab.active { color: var(--blue); border-color: var(--blue-br); background: var(--blue-bg); }
+.ib-mode-tab.screen-active { color: var(--purple); border-color: rgba(167,139,250,0.35); background: rgba(167,139,250,0.08); }
+
+/* IB manual input */
+.ib-manual-wrap { margin-top: 6px; }
+.ib-input { font-family: var(--mono); font-size: 13px; background: var(--s2); border: 1px solid var(--border2); border-radius: 5px; color: var(--text); padding: 4px 8px; width: 110px; }
+.ib-input:focus { outline: none; border-color: var(--blue-br); }
+
+/* Screen capture UI */
+.ib-screen-wrap { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; }
+.screen-cap-btn { font-family: var(--mono); font-size: 10px; padding: 4px 10px; border-radius: 5px; border: 1px solid rgba(167,139,250,0.35); background: rgba(167,139,250,0.08); color: var(--purple); cursor: pointer; transition: all 0.15s; width: fit-content; }
+.screen-cap-btn:hover { background: rgba(167,139,250,0.15); }
+.screen-cap-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.ocr-status-line { font-family: var(--mono); font-size: 10px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.ocr-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--hint); flex-shrink: 0; }
+.ocr-dot.active { background: var(--purple); animation: ocr-pulse 1.5s ease-in-out infinite; }
+.ocr-dot.ok { background: var(--green); }
+.ocr-dot.err { background: var(--red); }
+@keyframes ocr-pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* Selection overlay */
+.sel-overlay { position: fixed; inset: 0; z-index: 9999; background: rgba(7,7,10,0.92); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.sel-overlay.visible { display: flex; }
+.sel-header { font-family: var(--mono); font-size: 12px; color: var(--muted); text-align: center; line-height: 1.7; }
+.sel-header strong { color: var(--text); }
+.sel-canvas-wrap { position: relative; cursor: crosshair; border: 1px solid var(--border2); border-radius: var(--r); overflow: hidden; max-width: 88vw; max-height: 65vh; }
+#sel-preview { display: block; max-width: 100%; max-height: 65vh; }
+#sel-draw { position: absolute; inset: 0; cursor: crosshair; }
+.sel-actions { display: flex; gap: 10px; }
+.sel-btn { font-family: var(--mono); font-size: 12px; padding: 7px 20px; border-radius: 6px; border: 1px solid; cursor: pointer; }
+.sel-btn.confirm { background: var(--green-bg); border-color: var(--green-br); color: var(--green); }
+.sel-btn.confirm:disabled { opacity: 0.35; cursor: not-allowed; }
+.sel-btn.cancel { background: none; border-color: var(--border2); color: var(--muted); }
+.sel-note { font-family: var(--mono); font-size: 10px; color: var(--hint); }
+
+/* ── Main area ── */
+.main { display: flex; flex: 1; overflow: hidden; gap: 1px; background: var(--border); }
+.chart-area { flex: 1; background: var(--s1); display: flex; flex-direction: column; overflow: hidden; }
+.chart-header { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.chart-title { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.chart-legend { display: flex; gap: 12px; margin-left: auto; }
+.legend-item { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.legend-dot { width: 8px; height: 2px; border-radius: 1px; }
+#spread-canvas { flex: 1; width: 100%; display: block; }
+
+/* ── Right panel ── */
+.right-panel { width: 260px; background: var(--s1); display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0; }
+.rp-section { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.rp-title { font-family: var(--mono); font-size: 10px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; }
+.rp-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.rp-row:last-child { border-bottom: none; }
+.rp-lbl { font-size: 12px; color: var(--muted); }
+.rp-val { font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--text); }
+.rp-val.green  { color: var(--green); }
+.rp-val.red    { color: var(--red); }
+.rp-val.amber  { color: var(--amber); }
+.rp-val.blue   { color: var(--blue); }
+.setting-row { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+.setting-row label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.setting-input { font-family: var(--mono); font-size: 13px; background: var(--s2); border: 1px solid var(--border2); border-radius: 5px; color: var(--text); padding: 6px 10px; width: 100%; }
+.setting-input:focus { outline: none; border-color: var(--blue-br); }
+.toggle-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.toggle-label { font-size: 12px; color: var(--muted); }
+.toggle { position: relative; width: 36px; height: 20px; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle-slider { position: absolute; cursor: pointer; inset: 0; background: var(--s3); border-radius: 10px; border: 1px solid var(--border2); transition: 0.2s; }
+.toggle-slider:before { content: ''; position: absolute; width: 14px; height: 14px; left: 2px; top: 2px; background: var(--muted); border-radius: 50%; transition: 0.2s; }
+.toggle input:checked + .toggle-slider { background: var(--green-bg); border-color: var(--green-br); }
+.toggle input:checked + .toggle-slider:before { transform: translateX(16px); background: var(--green); }
+.signal-log { flex: 1; overflow-y: auto; padding: 0; }
+.sl-item { padding: 8px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.sl-item.trade { background: var(--green-bg); }
+.sl-time { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.sl-spread { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--green); }
+.sl-detail { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+
+/* ── Bottom bar: trade log ── */
+.bottom-bar { border-top: 1px solid var(--border); background: var(--s1); flex-shrink: 0; }
+.bottom-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
+.btab { font-family: var(--mono); font-size: 11px; padding: 8px 16px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+.btab.active { color: var(--text); border-bottom-color: var(--green); }
+.trade-table-wrap { overflow-x: auto; max-height: 180px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px; }
+th { padding: 6px 12px; text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--s1); white-space: nowrap; }
+td { padding: 6px 12px; border-bottom: 1px solid var(--border); color: var(--text); white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+tr.profit td:last-child { color: var(--green); }
+tr.loss   td:last-child { color: var(--red); }
+td.green { color: var(--green); }
+td.amber { color: var(--amber); }
+td.blue  { color: var(--blue); }
+
+/* Stats row */
+.stats-row { display: flex; gap: 1px; background: var(--border); }
+.stat-box { flex: 1; background: var(--s2); padding: 10px 14px; }
+.stat-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; }
+.stat-val { font-family: var(--mono); font-size: 16px; font-weight: 600; color: var(--text); }
+.stat-val.green { color: var(--green); }
+.stat-val.amber { color: var(--amber); }
+.stat-val.red   { color: var(--red); }
+.stat-val.blue  { color: var(--blue); }
+
+@keyframes pulse-border { 0%,100% { box-shadow: 0 0 0 0 rgba(31,201,138,0); } 50% { box-shadow: 0 0 0 3px rgba(31,201,138,0.3); } }
+.signal-cell.go { animation: pulse-border 1.5s ease-in-out infinite; }
+
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: var(--s1); }
+::-webkit-scrollbar-thumb { background: var(--hint); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="logo">USDT<span>/</span>INR <span style="color:var(--muted)">·</span> ARB PAPER TRADER</div>
+      <span class="badge conn" id="conn-badge">CONNECTING</span>
+      <span class="badge" id="ib-badge" style="color:var(--blue);border-color:var(--blue-br);background:var(--blue-bg);">IB: SIM</span>
+    </div>
+    <div class="topbar-right">
+      <span>next refresh in <span id="refresh-timer">3</span>s</span>
+      <button class="btn-sm" id="sound-btn" onclick="toggleSound()">🔕 sound off</button>
+      <button class="btn-sm active" id="auto-btn" onclick="toggleAuto()">⚡ auto-trade on</button>
+    </div>
+  </div>
+
+  <!-- Price row -->
+  <div class="price-row">
+
+    <!-- Spot Bid -->
+    <div class="price-cell">
+      <div class="pc-label">
+        <span style="width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block;" id="bid-dot"></span>
+        Spot best bid (live)
+      </div>
+      <div class="pc-value" id="spot-bid">—</div>
+
+      <div class="ib-modes" style="margin-top:6px;">
+        <button class="ib-mode-tab active" id="spot-mode-api"    onclick="setSpotMode('api')">API</button>
+        <button class="ib-mode-tab"        id="spot-mode-screen" onclick="setSpotMode('screen')">📷 SCREEN</button>
+      </div>
+
+      <div id="spot-screen-wrap" class="ib-screen-wrap" style="display:none;">
+        <button class="screen-cap-btn" id="spot-capture-btn" onclick="startScreenCapture('spot')">▶ Pick Spot Window</button>
+        <div class="ocr-status-line">
+          <div class="ocr-dot" id="spot-ocr-dot"></div>
+          <span id="spot-ocr-status">share your spot price window</span>
+        </div>
+      </div>
+
+      <div class="pc-sub" id="spot-sub">fetching from CoinDCX…</div>
+    </div>
+
+    <!-- IB Price -->
+    <div class="price-cell">
+      <div class="pc-label">Instant Buy price</div>
+      <div class="pc-value" id="ib-price">—</div>
+
+      <div class="ib-modes">
+        <button class="ib-mode-tab active" id="mode-sim"    onclick="setIBMode('sim')">SIM</button>
+        <button class="ib-mode-tab"        id="mode-manual" onclick="setIBMode('manual')">MANUAL</button>
+        <button class="ib-mode-tab"        id="mode-screen" onclick="setIBMode('screen')">📷 SCREEN</button>
+      </div>
+
+      <div id="ib-manual-wrap" style="display:none; margin-top:6px;">
+        <input class="ib-input" type="number" id="ib-manual-input" placeholder="e.g. 95.97" step="0.01" oninput="onManualIB()">
+      </div>
+
+      <div id="ib-screen-wrap" class="ib-screen-wrap" style="display:none;">
+        <button class="screen-cap-btn" id="ib-capture-btn" onclick="startScreenCapture('ib')">▶ Pick IB Window</button>
+        <div class="ocr-status-line">
+          <div class="ocr-dot" id="ib-ocr-dot"></div>
+          <span id="ib-ocr-status">share your IB price window</span>
+        </div>
+      </div>
+
+      <div class="pc-sub" id="ib-sub">60s delayed simulation</div>
+    </div>
+
+    <!-- Spread -->
+    <div class="price-cell">
+      <div class="pc-label">Spread</div>
+      <div class="pc-value" id="spread-val">—</div>
+      <div class="pc-sub">threshold: <span id="thresh-disp" style="color:var(--text)">—</span></div>
+    </div>
+
+    <!-- Signal -->
+    <div class="signal-cell no" id="signal-cell">
+      <div class="pc-label" style="margin-bottom:2px;">Signal</div>
+      <div class="signal-word" id="signal-word">WAITING</div>
+      <div class="signal-sub" id="signal-sub">enter prices to begin</div>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <div class="main">
+
+    <!-- Chart -->
+    <div class="chart-area">
+      <div class="chart-header">
+        <span class="chart-title">Spread history</span>
+        <span style="font-family:var(--mono);font-size:10px;color:var(--muted)">last <span id="point-count">0</span> ticks · 3s interval</span>
+        <div class="chart-legend" style="margin-left:auto;">
+          <div class="legend-item"><div class="legend-dot" style="background:var(--green);"></div>spread %</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--amber);border-top:2px dashed var(--amber);height:0;"></div>threshold</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--green);opacity:0.3;width:10px;height:10px;border-radius:2px;"></div>signal fired</div>
+        </div>
+      </div>
+      <canvas id="spread-canvas"></canvas>
+    </div>
+
+    <!-- Right panel -->
+    <div class="right-panel">
+      <div class="rp-section">
+        <div class="rp-title">Settings</div>
+        <div class="setting-row">
+          <label>Min threshold (%)</label>
+          <input class="setting-input" type="number" id="s-thresh" value="1.48" step="0.01" oninput="updateSettings()">
+        </div>
+        <div class="setting-row">
+          <label>Capital per trade (₹)</label>
+          <input class="setting-input" type="number" id="s-capital" value="10000" step="500" oninput="updateSettings()">
+        </div>
+        <div class="setting-row">
+          <label>Buy fee + GST (%)</label>
+          <input class="setting-input" type="number" id="s-buyfee" value="0.59" step="0.01" oninput="updateSettings()">
+        </div>
+        <div class="setting-row" style="margin-bottom:0;">
+          <label>Sell fee + GST (%)</label>
+          <input class="setting-input" type="number" id="s-sellfee" value="0.59" step="0.01" oninput="updateSettings()">
+        </div>
+      </div>
+
+      <div class="rp-section">
+        <div class="rp-title">Cost breakdown</div>
+        <div class="rp-row"><span class="rp-lbl">Real friction</span><span class="rp-val red" id="r-friction">1.18%</span></div>
+        <div class="rp-row"><span class="rp-lbl">TDS (deferred)</span><span class="rp-val blue">1.00%</span></div>
+        <div class="rp-row"><span class="rp-lbl">Breakeven spread</span><span class="rp-val amber" id="r-breakeven">1.18%</span></div>
+        <div class="rp-row"><span class="rp-lbl">Profit margin buffer</span><span class="rp-val green" id="r-margin">0.30%</span></div>
+      </div>
+
+      <div class="rp-section" style="flex:1; padding-bottom:0;">
+        <div class="rp-title">Signal log</div>
+      </div>
+      <div class="signal-log" id="signal-log">
+        <div style="padding:16px 14px;font-family:var(--mono);font-size:11px;color:var(--muted);text-align:center;">Signals will appear here</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats row -->
+  <div class="stats-row">
+    <div class="stat-box"><div class="stat-label">Signals seen</div><div class="stat-val amber" id="st-signals">0</div></div>
+    <div class="stat-box"><div class="stat-label">Trades taken</div><div class="stat-val" id="st-trades">0</div></div>
+    <div class="stat-box"><div class="stat-label">Signal rate</div><div class="stat-val" id="st-rate">—</div></div>
+    <div class="stat-box"><div class="stat-label">Avg spread on signal</div><div class="stat-val green" id="st-avgspread">—</div></div>
+    <div class="stat-box"><div class="stat-label">Realized P&L (ex-TDS)</div><div class="stat-val green" id="st-pnl">₹0.00</div></div>
+    <div class="stat-box"><div class="stat-label">TDS deferred</div><div class="stat-val blue" id="st-tds">₹0.00</div></div>
+    <div class="stat-box"><div class="stat-label">Session started</div><div class="stat-val" id="st-started" style="font-size:12px;">—</div></div>
+  </div>
+
+  <!-- Trade log -->
+  <div class="bottom-bar">
+    <div class="bottom-tabs">
+      <div class="btab active">Paper Trades</div>
+      <div style="margin-left:auto;padding:8px 14px;font-family:var(--mono);font-size:10px;color:var(--muted);" id="last-update">last update: —</div>
+    </div>
+    <div class="trade-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th><th>IB Price</th><th>Spot Bid</th><th>Spread</th>
+            <th>USDT qty</th><th>Gross buy</th><th>Gross sell</th>
+            <th>Fees</th><th>TDS (deferred)</th><th>Net P&L</th>
+          </tr>
+        </thead>
+        <tbody id="trade-tbody">
+          <tr><td colspan="10" style="text-align:center;color:var(--muted);padding:16px;">Paper trades will appear here when signals fire</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     SCREEN CAPTURE SELECTION OVERLAY
+════════════════════════════════════════════════ -->
+<div class="sel-overlay" id="sel-overlay">
+  <div class="sel-header">
+    <strong>Drag a rectangle</strong> over the <span id="sel-target-label">price</span> on the captured screen<br>
+    <span style="color:var(--hint);">Make the selection tight around the price number for best OCR accuracy</span>
+  </div>
+  <div class="sel-canvas-wrap" id="sel-wrap">
+    <canvas id="sel-preview"></canvas>
+    <canvas id="sel-draw"></canvas>
+  </div>
+  <div class="sel-actions">
+    <button class="sel-btn confirm" id="sel-confirm-btn" disabled onclick="confirmSelection()">✓ Confirm Region</button>
+    <button class="sel-btn cancel" onclick="cancelSelection()">Cancel</button>
+    <button class="sel-btn cancel" onclick="recaptureFrame()" style="color:var(--blue);border-color:var(--blue-br);">↺ Refresh Frame</button>
+  </div>
+  <div class="sel-note">After confirming, the price in this region will be read via OCR every 3 seconds.</div>
+</div>
+
+<script>
+// ════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════
+let spotBid  = null;
+let ibPrice  = null;
+let ibMode   = 'sim';  // 'sim' | 'manual' | 'screen'
+let ibBuffer = [];
+const IB_DELAY_TICKS = 20;
+const REFRESH_MS = 3000;
+
+let threshold = 1.48;
+let capital   = 10000;
+let buyFee    = 0.59;
+let sellFee   = 0.59;
+
+let soundOn   = false;
+let autoTrade = true;
+
+let spreadHistory = [];
+const MAX_HISTORY = 120;
+
+let stats = { signals:0, trades:0, totalPnl:0, totalTds:0, spreadSum:0, startTime:null };
+let trades = [];
+let lastSignalState = false;
+let refreshCountdown = 3;
+
+// Screen capture state — SEPARATE streams per target
+let screenStreamSpot = null;   // MediaStream for spot price window
+let screenVideoSpot  = null;   // HTMLVideoElement for spot
+let screenStreamIB   = null;   // MediaStream for IB price window
+let screenVideoIB    = null;   // HTMLVideoElement for IB
+let cropRegionSpot   = null;   // { x, y, w, h } in video pixels — for spot bid
+let cropRegionIB     = null;   // { x, y, w, h } in video pixels — for IB price
+let activeOcrTarget  = null;   // 'spot' | 'ib' — which region we're currently selecting
+let tesseractReady   = false;
+let tesseractWorker  = null;
+let ocrBusySpot      = false;
+let ocrBusyIB        = false;
+let spotMode         = 'api';  // 'api' | 'screen'
+
+// ── OCR outlier rejection ──
+// If a new reading deviates > OCR_MAX_JUMP from the last accepted value,
+// it must appear OCR_CONFIRM_COUNT times in a row before being accepted.
+const OCR_MAX_JUMP      = 0.025; // 2.5% max single-tick change allowed instantly
+const OCR_CONFIRM_COUNT = 2;     // consecutive matching reads needed for larger jumps
+
+let ocrSpotLast     = null;  // last accepted spot OCR value
+let ocrIBLast       = null;  // last accepted IB OCR value
+let ocrSpotPending  = null;  // outlier candidate waiting for confirmation
+let ocrIBPending    = null;
+let ocrSpotPendingN = 0;     // how many consecutive times candidate appeared
+let ocrIBPendingN   = 0;
+
+// Selection drag state
+let selDragging  = false;
+let selStart     = null;
+let selRect      = null;  // { x, y, w, h } in canvas display coords
+
+// ════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════
+stats.startTime = new Date();
+document.getElementById('st-started').textContent = fmt_time(stats.startTime);
+updateSettings();
+setInterval(tick, REFRESH_MS);
+setInterval(() => {
+  refreshCountdown--;
+  if (refreshCountdown <= 0) refreshCountdown = 3;
+  document.getElementById('refresh-timer').textContent = refreshCountdown;
+}, 1000);
+tick();
+
+// ════════════════════════════════════════════
+//  CORE TICK
+// ════════════════════════════════════════════
+async function tick() {
+  refreshCountdown = 3;
+  await fetchSpot();
+  await computeIB();
+  render();
+  drawChart();
+  document.getElementById('last-update').textContent = 'last update: ' + fmt_time(new Date());
+}
+
+// ════════════════════════════════════════════
+//  FETCH SPOT BID  (with CORS-proxy fallback)
+// ════════════════════════════════════════════
+async function fetchSpot() {
+  // In screen mode, OCR handles spotBid directly — skip API calls
+  if (spotMode === 'screen') return;
+  // Attempt list — direct first, then CORS proxies
+  const ORDERBOOK_URL = 'https://public.coindcx.com/market_data/orderbook?pair=B-USDT_INR';
+  const TICKER_URL    = 'https://api.coindcx.com/exchange/ticker';
+  const PROXY1 = url => `https://corsproxy.io/?url=${encodeURIComponent(url)}`;
+  const PROXY2 = url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+
+  // 1. Orderbook (direct)
+  try {
+    const r = await fetchWithTimeout(ORDERBOOK_URL);
+    const d = await r.json();
+    if (d.bids && d.bids.length > 0) {
+      spotBid = parseFloat(d.bids[0][0]);
+      setBadge('live');
+      ibBuffer.push(spotBid);
+      if (ibBuffer.length > IB_DELAY_TICKS + 5) ibBuffer.shift();
+      return;
+    }
+  } catch(_) {}
+
+  // 2. Orderbook via corsproxy.io
+  try {
+    const r = await fetchWithTimeout(PROXY1(ORDERBOOK_URL));
+    const d = await r.json();
+    if (d.bids && d.bids.length > 0) {
+      spotBid = parseFloat(d.bids[0][0]);
+      setBadge('live');
+      ibBuffer.push(spotBid);
+      if (ibBuffer.length > IB_DELAY_TICKS + 5) ibBuffer.shift();
+      return;
+    }
+  } catch(_) {}
+
+  // 3. Orderbook via allorigins
+  try {
+    const r = await fetchWithTimeout(PROXY2(ORDERBOOK_URL));
+    const d = await r.json();
+    if (d.bids && d.bids.length > 0) {
+      spotBid = parseFloat(d.bids[0][0]);
+      setBadge('live');
+      ibBuffer.push(spotBid);
+      if (ibBuffer.length > IB_DELAY_TICKS + 5) ibBuffer.shift();
+      return;
+    }
+  } catch(_) {}
+
+  // 4. Ticker (direct)
+  try {
+    const r = await fetchWithTimeout(TICKER_URL);
+    const d = await r.json();
+    const t = Array.isArray(d) ? d.find(x => x.market === 'USDTINR') : null;
+    if (t && t.bid) {
+      spotBid = parseFloat(t.bid);
+      setBadge('live');
+      ibBuffer.push(spotBid);
+      if (ibBuffer.length > IB_DELAY_TICKS + 5) ibBuffer.shift();
+      return;
+    }
+  } catch(_) {}
+
+  // 5. Ticker via corsproxy.io
+  try {
+    const r = await fetchWithTimeout(PROXY1(TICKER_URL));
+    const d = await r.json();
+    const t = Array.isArray(d) ? d.find(x => x.market === 'USDTINR') : null;
+    if (t && t.bid) {
+      spotBid = parseFloat(t.bid);
+      setBadge('live');
+      ibBuffer.push(spotBid);
+      if (ibBuffer.length > IB_DELAY_TICKS + 5) ibBuffer.shift();
+      return;
+    }
+  } catch(_) {}
+
+  // 6. Ticker via allorigins
+  try {
+    const r = await fetchWithTimeout(PROXY2(TICKER_URL));
+    const d = await r.json();
+    const t = Array.isArray(d) ? d.find(x => x.market === 'USDTINR') : null;
+    if (t && t.bid) {
+      spotBid = parseFloat(t.bid);
+      setBadge('live');
+      ibBuffer.push(spotBid);
+      if (ibBuffer.length > IB_DELAY_TICKS + 5) ibBuffer.shift();
+      return;
+    }
+  } catch(_) {}
+
+  setBadge('err');
+}
+
+function fetchWithTimeout(url, ms = 5000) {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), ms);
+  return fetch(url, { signal: controller.signal }).finally(() => clearTimeout(id));
+}
+
+// ════════════════════════════════════════════
+//  COMPUTE IB PRICE
+// ════════════════════════════════════════════
+async function computeIB() {
+  // Run screen OCR for whichever prices are in screen mode
+  if (spotMode === 'screen' || ibMode === 'screen') {
+    await captureFromScreen();
+  }
+  // SIM: use delayed buffer (only when spot came from API)
+  if (ibMode === 'sim') {
+    if (ibBuffer.length >= IB_DELAY_TICKS) {
+      ibPrice = ibBuffer[ibBuffer.length - IB_DELAY_TICKS];
+    } else if (ibBuffer.length > 0) {
+      ibPrice = ibBuffer[0];
+    }
+  }
+  // manual: ibPrice set directly by onManualIB()
+}
+
+// ════════════════════════════════════════════
+//  RENDER
+// ════════════════════════════════════════════
+function render() {
+  if (!spotBid) return;
+
+  // Spot bid
+  document.getElementById('spot-bid').textContent = '₹' + spotBid.toFixed(2);
+  document.getElementById('spot-sub').textContent  = 'CoinDCX USDT/INR best bid';
+  pulse('bid-dot');
+
+  // IB price
+  if (ibPrice) {
+    document.getElementById('ib-price').textContent = '₹' + ibPrice.toFixed(2);
+  }
+
+  // Spread
+  const spread = ibPrice ? ((spotBid - ibPrice) / ibPrice) * 100 : null;
+  if (spread !== null) {
+    document.getElementById('spread-val').textContent = (spread >= 0 ? '+' : '') + spread.toFixed(3) + '%';
+    const sv = document.getElementById('spread-val');
+    sv.className = 'pc-value ' + (spread >= threshold ? 'green' : spread > 0 ? 'amber' : 'red');
+  }
+
+  document.getElementById('thresh-disp').textContent = threshold.toFixed(2) + '%';
+
+  // Signal
+  const signalCell = document.getElementById('signal-cell');
+  const signalWord = document.getElementById('signal-word');
+  const signalSub  = document.getElementById('signal-sub');
+
+  if (spread === null) {
+    signalCell.className = 'signal-cell no';
+    signalWord.textContent = 'WAITING';
+    signalSub.textContent  = 'fetching data…';
+  } else if (spread >= threshold) {
+    signalCell.className = 'signal-cell go';
+    signalWord.textContent = 'GO';
+    signalSub.textContent  = 'spread ' + spread.toFixed(3) + '% > ' + threshold.toFixed(2) + '%';
+    if (!lastSignalState) onNewSignal(spread);
+    lastSignalState = true;
+  } else if (spread > 0) {
+    signalCell.className = 'signal-cell wait';
+    signalWord.textContent = 'WAIT';
+    signalSub.textContent  = 'need ' + (threshold - spread).toFixed(3) + '% more';
+    lastSignalState = false;
+  } else {
+    signalCell.className = 'signal-cell no';
+    signalWord.textContent = 'NO';
+    signalSub.textContent  = 'spot below IB price';
+    lastSignalState = false;
+  }
+
+  // Push to history
+  if (spread !== null) {
+    spreadHistory.push({ time: new Date(), spread, signal: spread >= threshold });
+    if (spreadHistory.length > MAX_HISTORY) spreadHistory.shift();
+    document.getElementById('point-count').textContent = spreadHistory.length;
+  }
+
+  renderStats();
+}
+
+// ════════════════════════════════════════════
+//  SIGNAL / TRADE
+// ════════════════════════════════════════════
+function onNewSignal(spread) {
+  stats.signals++;
+  stats.spreadSum += spread;
+
+  const log = document.getElementById('signal-log');
+  const empty = log.querySelector('[style*="text-align:center"]');
+  if (empty) empty.remove();
+
+  const item = document.createElement('div');
+  item.className = 'sl-item';
+  item.innerHTML = `
+    <div class="sl-time">${fmt_time(new Date())}</div>
+    <div class="sl-spread">+${spread.toFixed(3)}%</div>
+    <div class="sl-detail">IB ₹${ibPrice.toFixed(2)} · Bid ₹${spotBid.toFixed(2)}</div>`;
+  log.insertBefore(item, log.firstChild);
+
+  if (soundOn) playBeep();
+  if (autoTrade) executePaperTrade(spread);
+}
+
+function executePaperTrade(spread) {
+  const qty      = capital / ibPrice;
+  const grossBuy  = capital;
+  const grossSell = qty * spotBid;
+  const buyFeeAmt  = grossBuy  * (buyFee  / 100);
+  const sellFeeAmt = grossSell * (sellFee / 100);
+  const tdsAmt     = grossSell * 0.01;
+  const netPnl     = grossSell - grossBuy - buyFeeAmt - sellFeeAmt;
+
+  stats.trades++;
+  stats.totalPnl += netPnl;
+  stats.totalTds += tdsAmt;
+
+  trades.unshift({ time: new Date(), ib: ibPrice, bid: spotBid, spread, qty, grossBuy, grossSell, fees: buyFeeAmt + sellFeeAmt, tds: tdsAmt, netPnl });
+
+  const logItems = document.querySelectorAll('.sl-item');
+  if (logItems[0]) logItems[0].classList.add('trade');
+
+  renderTrades();
+}
+
+function renderTrades() {
+  const tbody = document.getElementById('trade-tbody');
+  if (trades.length === 0) return;
+  tbody.innerHTML = '';
+  trades.forEach(t => {
+    const tr = document.createElement('tr');
+    tr.className = t.netPnl >= 0 ? 'profit' : 'loss';
+    tr.innerHTML = `
+      <td>${fmt_time(t.time)}</td>
+      <td>₹${t.ib.toFixed(2)}</td>
+      <td>₹${t.bid.toFixed(2)}</td>
+      <td class="${t.spread >= threshold ? 'green' : 'amber'}">+${t.spread.toFixed(3)}%</td>
+      <td>${t.qty.toFixed(4)}</td>
+      <td>₹${t.grossBuy.toFixed(2)}</td>
+      <td>₹${t.grossSell.toFixed(2)}</td>
+      <td class="red">−₹${t.fees.toFixed(2)}</td>
+      <td class="blue">₹${t.tds.toFixed(2)}</td>
+      <td style="font-weight:600;color:${t.netPnl >= 0 ? 'var(--green)' : 'var(--red)'};">${t.netPnl >= 0 ? '+' : ''}₹${t.netPnl.toFixed(2)}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderStats() {
+  document.getElementById('st-signals').textContent = stats.signals;
+  document.getElementById('st-trades').textContent  = stats.trades;
+  const mins = (new Date() - stats.startTime) / 60000;
+  document.getElementById('st-rate').textContent    = mins > 0.5 ? ((stats.signals / mins) * 60).toFixed(1) + '/hr' : '—';
+  document.getElementById('st-avgspread').textContent = stats.signals > 0 ? (stats.spreadSum / stats.signals).toFixed(3) + '%' : '—';
+  const pnlEl = document.getElementById('st-pnl');
+  pnlEl.textContent = (stats.totalPnl >= 0 ? '+' : '') + '₹' + stats.totalPnl.toFixed(2);
+  pnlEl.className = 'stat-val ' + (stats.totalPnl >= 0 ? 'green' : 'red');
+  document.getElementById('st-tds').textContent = '₹' + stats.totalTds.toFixed(2);
+}
+
+// ════════════════════════════════════════════
+//  SPOT MODE SWITCHER
+// ════════════════════════════════════════════
+function setSpotMode(mode) {
+  spotMode = mode;
+  ['api','screen'].forEach(m => {
+    document.getElementById('spot-mode-' + m).className =
+      'ib-mode-tab' + (m === mode ? (mode === 'screen' ? ' screen-active' : ' active') : '');
+  });
+  document.getElementById('spot-screen-wrap').style.display = mode === 'screen' ? 'flex' : 'none';
+  const sub = document.getElementById('spot-sub');
+  if (mode === 'api') {
+    sub.textContent = 'fetching from CoinDCX…';
+    document.getElementById('conn-badge').className = 'badge conn';
+    document.getElementById('conn-badge').textContent = 'CONNECTING';
+  } else {
+    sub.textContent = 'reading price from screen';
+  }
+}
+
+// ════════════════════════════════════════════
+//  IB MODE SWITCHER
+// ════════════════════════════════════════════
+function setIBMode(mode) {
+  ibMode = mode;
+  ['sim','manual','screen'].forEach(m => {
+    const tab = document.getElementById('mode-' + m);
+    tab.className = 'ib-mode-tab' + (m === mode ? (mode === 'screen' ? ' screen-active' : ' active') : '');
+  });
+  document.getElementById('ib-manual-wrap').style.display = mode === 'manual' ? 'block' : 'none';
+  document.getElementById('ib-screen-wrap').style.display = mode === 'screen' ? 'flex'  : 'none';
+  const badge = document.getElementById('ib-badge');
+  const sub   = document.getElementById('ib-sub');
+  if (mode === 'sim') {
+    badge.textContent = 'IB: SIM';
+    badge.style.cssText = 'color:var(--blue);border-color:var(--blue-br);background:var(--blue-bg);';
+    sub.textContent = '60s delayed simulation';
+  } else if (mode === 'manual') {
+    badge.textContent = 'IB: MANUAL';
+    badge.style.cssText = 'color:var(--amber);border-color:var(--amber-br);background:var(--amber-bg);';
+    sub.textContent = 'enter IB price manually';
+  } else {
+    badge.textContent = 'IB: SCREEN OCR';
+    badge.style.cssText = 'color:var(--purple);border-color:rgba(167,139,250,0.35);background:rgba(167,139,250,0.08);';
+    sub.textContent = 'reading price from screen';
+  }
+}
+
+function onManualIB() {
+  const v = parseFloat(document.getElementById('ib-manual-input').value);
+  if (!isNaN(v) && v > 0) ibPrice = v;
+}
+
+// ════════════════════════════════════════════
+//  SCREEN CAPTURE + TESSERACT OCR  (dual target)
+// ════════════════════════════════════════════
+
+// ── 1. Start capture for a given target ('spot' | 'ib') ──
+async function startScreenCapture(target) {
+  activeOcrTarget = target;
+  const btnId = target === 'spot' ? 'spot-capture-btn' : 'ib-capture-btn';
+  const btn   = document.getElementById(btnId);
+  setOcrStatus(target, 'requesting screen…', 'active');
+  btn.disabled = true;
+
+  // Each target has its OWN stream so IB and Spot can share different windows/screens
+  let stream = target === 'spot' ? screenStreamSpot : screenStreamIB;
+  let video  = target === 'spot' ? screenVideoSpot  : screenVideoIB;
+
+  // Stop old stream for this target if it exists
+  if (stream && !stream.active) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null; video = null;
+    if (target === 'spot') { screenStreamSpot = null; screenVideoSpot = null; }
+    else                   { screenStreamIB   = null; screenVideoIB   = null; }
+  }
+
+  // Request a fresh screen share specifically for this target
+  if (!stream) {
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { cursor: 'always', frameRate: 2 }, audio: false
+      });
+    } catch(e) {
+      setOcrStatus(target, 'capture cancelled', 'err');
+      btn.disabled = false; return;
+    }
+    video = document.createElement('video');
+    video.srcObject = stream;
+    video.muted = true;
+    await new Promise(res => { video.onloadedmetadata = res; });
+    await video.play();
+
+    // Save to the correct target slot
+    if (target === 'spot') { screenStreamSpot = stream; screenVideoSpot = video; }
+    else                   { screenStreamIB   = stream; screenVideoIB   = video; }
+
+    stream.getVideoTracks()[0].addEventListener('ended', () => {
+      if (target === 'spot') {
+        screenStreamSpot = null; screenVideoSpot = null; cropRegionSpot = null;
+        setOcrStatus('spot', 'screen sharing ended', 'err');
+        document.getElementById('spot-capture-btn').textContent = '▶ Start Capture';
+      } else {
+        screenStreamIB = null; screenVideoIB = null; cropRegionIB = null;
+        setOcrStatus('ib', 'screen sharing ended', 'err');
+        document.getElementById('ib-capture-btn').textContent = '▶ Start Capture';
+      }
+    });
+  }
+
+  setOcrStatus(target, 'loading OCR engine…', 'active');
+  await ensureTesseract();
+
+  setOcrStatus(target, 'select region on overlay…', 'active');
+  document.getElementById('sel-target-label').textContent =
+    target === 'spot' ? 'Spot Market price' : 'Instant Buy price';
+  openSelectionOverlay();
+  btn.disabled = false;
+  btn.textContent = '↺ Re-select Region';
+}
+
+// ── 2. Tesseract bootstrap ──
+async function ensureTesseract() {
+  if (tesseractReady) return;
+  if (!window.Tesseract) {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js';
+      s.onload = resolve; s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+  tesseractWorker = await Tesseract.createWorker('eng', 1, { logger: () => {} });
+  await tesseractWorker.setParameters({
+    tessedit_char_whitelist: '0123456789.,',
+    tessedit_pageseg_mode: '7'  // single text line
+  });
+  tesseractReady = true;
+}
+
+// ── 3. Selection overlay ──
+function openSelectionOverlay() {
+  selRect = null; selDragging = false;
+  const overlay = document.getElementById('sel-overlay');
+  const preview = document.getElementById('sel-preview');
+  const draw    = document.getElementById('sel-draw');
+
+  // Use the correct video for the active target
+  const vid = activeOcrTarget === 'spot' ? screenVideoSpot : screenVideoIB;
+  if (!vid) return;
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  const scale = Math.min(window.innerWidth * 0.88 / vw, window.innerHeight * 0.65 / vh, 1);
+  preview.width  = Math.round(vw * scale);
+  preview.height = Math.round(vh * scale);
+  draw.width  = preview.width;
+  draw.height = preview.height;
+  preview.getContext('2d').drawImage(vid, 0, 0, preview.width, preview.height);
+  document.getElementById('sel-confirm-btn').disabled = true;
+
+  draw.onmousedown = (e) => {
+    const r = draw.getBoundingClientRect();
+    selStart = { x: e.clientX - r.left, y: e.clientY - r.top };
+    selDragging = true; selRect = null;
+  };
+  draw.onmousemove = (e) => {
+    if (!selDragging || !selStart) return;
+    const r = draw.getBoundingClientRect();
+    const cx = e.clientX - r.left, cy = e.clientY - r.top;
+    selRect = { x: Math.min(selStart.x, cx), y: Math.min(selStart.y, cy),
+                w: Math.abs(cx - selStart.x),  h: Math.abs(cy - selStart.y) };
+    redrawSelection(draw);
+  };
+  draw.onmouseup = () => {
+    selDragging = false;
+    if (selRect && selRect.w > 10 && selRect.h > 8)
+      document.getElementById('sel-confirm-btn').disabled = false;
+  };
+  overlay.classList.add('visible');
+}
+
+function redrawSelection(draw) {
+  const ctx = draw.getContext('2d');
+  ctx.clearRect(0, 0, draw.width, draw.height);
+  if (!selRect) return;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillRect(0, 0, draw.width, draw.height);
+  ctx.clearRect(selRect.x, selRect.y, selRect.w, selRect.h);
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2; ctx.setLineDash([5, 3]);
+  ctx.strokeRect(selRect.x, selRect.y, selRect.w, selRect.h);
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#a78bfa'; ctx.font = '11px IBM Plex Mono, monospace';
+  ctx.fillText(`${Math.round(selRect.w)} × ${Math.round(selRect.h)}`, selRect.x + 4, selRect.y + selRect.h + 14);
+}
+
+function recaptureFrame() {
+  const vid = activeOcrTarget === 'spot' ? screenVideoSpot : screenVideoIB;
+  if (!vid) return;
+  openSelectionOverlay();
+}
+
+function confirmSelection() {
+  const vid = activeOcrTarget === 'spot' ? screenVideoSpot : screenVideoIB;
+  if (!selRect || !vid) return;
+  const preview = document.getElementById('sel-preview');
+  const sx = vid.videoWidth  / preview.width;
+  const sy = vid.videoHeight / preview.height;
+  const region = {
+    x: Math.round(selRect.x * sx), y: Math.round(selRect.y * sy),
+    w: Math.round(selRect.w * sx), h: Math.round(selRect.h * sy)
+  };
+  if (activeOcrTarget === 'spot') {
+    cropRegionSpot = region;
+    ocrSpotLast = null; ocrSpotPending = null; ocrSpotPendingN = 0; // reset filter
+    setOcrStatus('spot', 'region set — OCR active', 'ok');
+  } else {
+    cropRegionIB = region;
+    ocrIBLast = null; ocrIBPending = null; ocrIBPendingN = 0; // reset filter
+    setOcrStatus('ib', 'region set — OCR active', 'ok');
+  }
+  document.getElementById('sel-overlay').classList.remove('visible');
+}
+
+function cancelSelection() {
+  document.getElementById('sel-overlay').classList.remove('visible');
+  if (activeOcrTarget === 'spot' && !cropRegionSpot) setOcrStatus('spot', 'no region selected', 'err');
+  if (activeOcrTarget === 'ib'   && !cropRegionIB)   setOcrStatus('ib',   'no region selected', 'err');
+}
+
+// ── OCR outlier filter — returns accepted value or null ──
+function filterOcrValue(raw, lastAccepted, pendingRef, pendingNRef) {
+  if (raw === null) return { accepted: null, pending: pendingRef, pendingN: pendingNRef };
+
+  // First ever reading — accept immediately
+  if (lastAccepted === null) {
+    return { accepted: raw, pending: null, pendingN: 0 };
+  }
+
+  const jump = Math.abs(raw - lastAccepted) / lastAccepted;
+
+  // Small jump — accept immediately, clear any pending candidate
+  if (jump <= OCR_MAX_JUMP) {
+    return { accepted: raw, pending: null, pendingN: 0 };
+  }
+
+  // Large jump — need consecutive confirmations before accepting
+  const sameCandidate = pendingRef !== null && Math.abs(raw - pendingRef) / pendingRef < 0.005;
+  const newPendingN   = sameCandidate ? pendingNRef + 1 : 1;
+  if (newPendingN >= OCR_CONFIRM_COUNT) {
+    // Confirmed — accept it
+    return { accepted: raw, pending: null, pendingN: 0 };
+  } else {
+    // Not yet confirmed — hold old value, queue candidate
+    return { accepted: null, pending: raw, pendingN: newPendingN };
+  }
+}
+
+// ── 4. Per-tick OCR — each target runs independently ──
+async function captureFromScreen() {
+  if (!tesseractReady) return;
+
+  // ── Spot OCR ──
+  if (spotMode === 'screen' && cropRegionSpot && screenVideoSpot && !ocrBusySpot) {
+    ocrBusySpot = true;
+    try {
+      const raw = await ocrRegion(screenVideoSpot, cropRegionSpot);
+      const { accepted, pending, pendingN } = filterOcrValue(raw, ocrSpotLast, ocrSpotPending, ocrSpotPendingN);
+      ocrSpotPending  = pending;
+      ocrSpotPendingN = pendingN;
+      if (accepted !== null) {
+        ocrSpotLast = accepted;
+        spotBid = accepted;
+        setOcrStatus('spot', '₹' + accepted.toFixed(2) + ' (OCR ok)', 'ok');
+        setBadge('live');
+      } else if (raw !== null && pending !== null) {
+        setOcrStatus('spot', '₹' + raw.toFixed(2) + ' — confirming…', 'active');
+      } else if (raw === null) {
+        setOcrStatus('spot', 'no number found — re-select region?', 'err');
+      }
+    } catch(e) { setOcrStatus('spot', 'OCR error', 'err'); }
+    ocrBusySpot = false;
+  }
+
+  // ── IB OCR ──
+  if (ibMode === 'screen' && cropRegionIB && screenVideoIB && !ocrBusyIB) {
+    ocrBusyIB = true;
+    try {
+      const raw = await ocrRegion(screenVideoIB, cropRegionIB);
+      const { accepted, pending, pendingN } = filterOcrValue(raw, ocrIBLast, ocrIBPending, ocrIBPendingN);
+      ocrIBPending  = pending;
+      ocrIBPendingN = pendingN;
+      if (accepted !== null) {
+        ocrIBLast = accepted;
+        ibPrice = accepted;
+        setOcrStatus('ib', '₹' + accepted.toFixed(2) + ' (OCR ok)', 'ok');
+      } else if (raw !== null && pending !== null) {
+        setOcrStatus('ib', '₹' + raw.toFixed(2) + ' — confirming…', 'active');
+      } else if (raw === null) {
+        setOcrStatus('ib', 'no number found — re-select region?', 'err');
+      }
+    } catch(e) { setOcrStatus('ib', 'OCR error', 'err'); }
+    ocrBusyIB = false;
+  }
+}
+
+async function ocrRegion(video, region) {
+  // Add a small padding so edge numbers aren't clipped
+  const PAD = 6;
+  const sx = Math.max(0, region.x - PAD), sy = Math.max(0, region.y - PAD);
+  const sw = Math.min(region.w + PAD * 2, video.videoWidth  - sx);
+  const sh = Math.min(region.h + PAD * 2, video.videoHeight - sy);
+
+  const crop = document.createElement('canvas');
+  crop.width = sw; crop.height = sh;
+  crop.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  // Scale up 4× for better OCR accuracy
+  const SCALE = 4;
+  const up = document.createElement('canvas');
+  up.width = sw * SCALE; up.height = sh * SCALE;
+  const uc = up.getContext('2d');
+  uc.imageSmoothingEnabled = false;
+  uc.drawImage(crop, 0, 0, up.width, up.height);
+
+  // Try OCR on both the normal and inverted image — pick whichever gives a result
+  const num1 = await _runOcr(up, uc, false);
+  if (num1 !== null) return num1;
+  const num2 = await _runOcr(up, uc, true);
+  return num2;
+}
+
+async function _runOcr(upCanvas, uc, invert) {
+  const img = uc.getImageData(0, 0, upCanvas.width, upCanvas.height);
+  const d   = img.data;
+
+  // Step 1: compute brightness range for adaptive threshold
+  let minG = 255, maxG = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const g = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+    if (g < minG) minG = g; if (g > maxG) maxG = g;
+  }
+  const thresh = minG + (maxG - minG) * 0.45; // adaptive mid-point
+
+  // Step 2: binarise (optionally inverted)
+  for (let i = 0; i < d.length; i += 4) {
+    const g = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+    let v = g > thresh ? 255 : 0;
+    if (invert) v = 255 - v;
+    d[i] = d[i+1] = d[i+2] = v; d[i+3] = 255;
+  }
+  uc.putImageData(img, 0, 0);
+
+  const { data: { text } } = await tesseractWorker.recognize(upCanvas);
+  const cleaned = text.replace(/[^0-9.,]/g, ' ').trim();
+  // Match numbers like 95, 95.5, 95.50, 100.1234 — allow comma as decimal separator
+  const match = cleaned.match(/\b(\d{2,3})[.,](\d{1,4})\b|\b(\d{2,3})\b/);
+  if (!match) return null;
+  let numStr;
+  if (match[1]) numStr = match[1] + '.' + match[2]; // decimal match
+  else          numStr = match[3];                    // integer match
+  const num = parseFloat(numStr);
+  // Reasonable USDT/INR range
+  return (num >= 50 && num <= 250) ? num : null;
+}
+
+// target = 'spot' | 'ib'
+function setOcrStatus(target, msg, state) {
+  const dotId    = target === 'spot' ? 'spot-ocr-dot'    : 'ib-ocr-dot';
+  const statusId = target === 'spot' ? 'spot-ocr-status' : 'ib-ocr-status';
+  document.getElementById(statusId).textContent = msg;
+  document.getElementById(dotId).className = 'ocr-dot' + (state ? ' ' + state : '');
+}
+
+// ════════════════════════════════════════════
+//  CHART
+// ════════════════════════════════════════════
+function drawChart() {
+  const canvas = document.getElementById('spread-canvas');
+  const ctx    = canvas.getContext('2d');
+  const rect   = canvas.parentElement.getBoundingClientRect();
+  canvas.width  = rect.width;
+  canvas.height = canvas.parentElement.clientHeight - canvas.previousElementSibling.clientHeight - 2;
+  const W = canvas.width, H = canvas.height;
+  const pad = { t: 16, r: 16, b: 28, l: 54 };
+
+  ctx.clearRect(0, 0, W, H);
+
+  if (spreadHistory.length < 2) {
+    ctx.fillStyle = '#3a3a40';
+    ctx.font = '12px IBM Plex Mono, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('collecting data…', W / 2, H / 2);
+    return;
+  }
+
+  const spreads = spreadHistory.map(p => p.spread);
+  const minS = Math.min(...spreads, -0.2);
+  const maxS = Math.max(...spreads, threshold * 1.5);
+  const range = maxS - minS;
+
+  const toX = (i) => pad.l + (i / (spreadHistory.length - 1)) * (W - pad.l - pad.r);
+  const toY = (v) => pad.t + (1 - (v - minS) / range) * (H - pad.t - pad.b);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + (i / 4) * (H - pad.t - pad.b);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+    const val = maxS - (i / 4) * range;
+    ctx.fillStyle = '#4a4a48';
+    ctx.font = '10px IBM Plex Mono, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText((val >= 0 ? '+' : '') + val.toFixed(2) + '%', pad.l - 5, y + 3);
+  }
+
+  // Zero line
+  if (minS < 0 && maxS > 0) {
+    const zy = toY(0);
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad.l, zy); ctx.lineTo(W - pad.r, zy); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Threshold line
+  const ty = toY(threshold);
+  ctx.strokeStyle = '#f0a030'; ctx.setLineDash([5, 5]); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, ty); ctx.lineTo(W - pad.r, ty); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#f0a030'; ctx.font = '10px IBM Plex Mono, monospace'; ctx.textAlign = 'left';
+  ctx.fillText('threshold ' + threshold.toFixed(2) + '%', pad.l + 4, ty - 4);
+
+  // Signal zones
+  spreadHistory.forEach((p, i) => {
+    if (i === 0) return;
+    const prev = spreadHistory[i - 1];
+    if (p.signal || prev.signal) {
+      const x1 = toX(i-1), x2 = toX(i);
+      ctx.fillStyle = 'rgba(31,201,138,0.08)';
+      ctx.beginPath();
+      ctx.moveTo(x1, ty); ctx.lineTo(x1, toY(Math.max(prev.spread, threshold)));
+      ctx.lineTo(x2, toY(Math.max(p.spread, threshold))); ctx.lineTo(x2, ty);
+      ctx.closePath(); ctx.fill();
+    }
+  });
+
+  // Area fill
+  ctx.beginPath();
+  spreadHistory.forEach((p, i) => {
+    const x = toX(i), y = toY(p.spread);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.lineTo(toX(spreadHistory.length - 1), toY(0));
+  ctx.lineTo(pad.l, toY(0)); ctx.closePath();
+  const grad = ctx.createLinearGradient(0, pad.t, 0, H - pad.b);
+  grad.addColorStop(0, 'rgba(31,201,138,0.15)'); grad.addColorStop(1, 'rgba(31,201,138,0)');
+  ctx.fillStyle = grad; ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  spreadHistory.forEach((p, i) => {
+    const x = toX(i), y = toY(p.spread);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#1fc98a'; ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.stroke();
+
+  // Signal dots
+  spreadHistory.forEach((p, i) => {
+    if (p.signal) {
+      ctx.beginPath(); ctx.arc(toX(i), toY(p.spread), 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#1fc98a'; ctx.fill();
+    }
+  });
+
+  // Time axis
+  ctx.fillStyle = '#4a4a48'; ctx.font = '10px IBM Plex Mono, monospace'; ctx.textAlign = 'center';
+  const n = spreadHistory.length;
+  [0, Math.floor(n/4), Math.floor(n/2), Math.floor(3*n/4), n-1].forEach(i => {
+    if (i < n) ctx.fillText(fmt_time(spreadHistory[i].time), toX(i), H - 6);
+  });
+}
+
+// ════════════════════════════════════════════
+//  SETTINGS
+// ════════════════════════════════════════════
+function updateSettings() {
+  threshold = parseFloat(document.getElementById('s-thresh').value)  || 1.48;
+  capital   = parseFloat(document.getElementById('s-capital').value) || 10000;
+  buyFee    = parseFloat(document.getElementById('s-buyfee').value)  || 0.59;
+  sellFee   = parseFloat(document.getElementById('s-sellfee').value) || 0.59;
+  const friction = buyFee + sellFee;
+  document.getElementById('r-friction').textContent  = friction.toFixed(3) + '%';
+  document.getElementById('r-breakeven').textContent = friction.toFixed(3) + '%';
+  document.getElementById('r-margin').textContent    = (threshold - friction).toFixed(3) + '%';
+  document.getElementById('thresh-disp').textContent = threshold.toFixed(2) + '%';
+}
+
+// ════════════════════════════════════════════
+//  CONTROLS
+// ════════════════════════════════════════════
+function toggleSound() {
+  soundOn = !soundOn;
+  const btn = document.getElementById('sound-btn');
+  btn.textContent = soundOn ? '🔔 sound on' : '🔕 sound off';
+  btn.className   = soundOn ? 'btn-sm active' : 'btn-sm';
+}
+
+function toggleAuto() {
+  autoTrade = !autoTrade;
+  const btn = document.getElementById('auto-btn');
+  btn.textContent = autoTrade ? '⚡ auto-trade on' : '⚡ auto-trade off';
+  btn.className   = autoTrade ? 'btn-sm active' : 'btn-sm';
+}
+
+// ════════════════════════════════════════════
+//  HELPERS
+// ════════════════════════════════════════════
+function fmt_time(d) {
+  return d.toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false });
+}
+
+function setBadge(state) {
+  const b = document.getElementById('conn-badge');
+  if (state === 'live') { b.textContent = 'LIVE';      b.className = 'badge live'; }
+  else if (state === 'err') { b.textContent = 'API ERROR'; b.className = 'badge err';  }
+}
+
+function pulse(id) {
+  const el = document.getElementById(id);
+  el.style.opacity = '0.3';
+  setTimeout(() => el.style.opacity = '1', 150);
+}
+
+function playBeep() {
+  try {
+    const ctx = new AudioContext();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.3, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+    o.start(); o.stop(ctx.currentTime + 0.3);
+  } catch(e) {}
+}
+
+window.addEventListener('resize', drawChart);
+</script>
+</body>
+</html>
